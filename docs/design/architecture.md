@@ -20,7 +20,7 @@ The engine selects entries, runs them through `ShouldProcess` and writes a JSON 
 
 | Engine | Registry | Entry fields |
 |---|---|---|
-| Cleanup | `New-CleanupTask` × 110 | Id, Category, Risk, DefaultOn, Paths or Action, AgeDays, StopServices, Processes |
+| Cleanup | `New-CleanupTask` × 118 | Id, Category, Risk, DefaultOn, Paths or Action, AgeDays, StopServices, Processes |
 | Optimize | `New-RegTweak` / `New-SvcTweak` / `New-TaskTweak` / `New-CustomTweak` × 77 | Id, Area, Risk, DefaultOn, Spec (or Test/Backup/Apply/Undo blocks) |
 | Repair | `New-DiagnosticCheck` × 43 | Id, Category, Scan, Fix, FixRisk, Reboot |
 

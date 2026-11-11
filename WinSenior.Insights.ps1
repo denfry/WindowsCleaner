@@ -117,11 +117,11 @@ function Get-WsTaskCost {
     if (-not $tier) { $tier = 5 }
     $regen = switch -Regex ([string]$Task.Id) {
         '^(temp-|systemtemp|svc-temp|wer|livekernel|crashdumps|dism-logs|upgrade-logs|extra-logs|app-logs|game-logs|installer-leftovers|disk-chkdsk|empty-dirs|deliveryopt|recyclebin)' { 0; break }
-        '^(chrome|edge|firefox|opera|yandex|brave|vivaldi|webview2|electron-generic|discord|slack|teams|telegram|whatsapp|spotify)' { 2; break }   # first page/app loads slower
+        '^(chrome|edge|firefox|opera|yandex|brave|vivaldi|arc|comet|zen|firefox-forks|chromium-forks|webview2|electron-generic|discord|slack|teams|telegram|whatsapp|spotify)' { 2; break }   # first page/app loads slower
         '^(thumbnails|fontcache|inetcache|webcache|notifications)' { 2; break }
         '^(shadercache|game-shaders|gpu-apps)' { 6; break }                       # stutter while shaders rebuild
-        '^(npm|pip|nuget|yarn|gradle|pnpm|pkgmgr|python-tools|java-tools|node-tools|composer-php|vs|vscode|jetbrains)' { 4; break }   # re-download / rebuild
-        '^(nuget-global|ml-caches|chrome-ai-model|docker)' { 10; break }            # large re-downloads
+        '^(npm|pip|nuget|yarn|gradle|pnpm|pkgmgr|python-tools|java-tools|node-tools|composer-php|vs|vscode|jetbrains|1c-cache)' { 4; break }   # re-download / rebuild
+        '^(nuget-global|maven-repo|ml-caches|chrome-ai-model|docker)' { 10; break }            # large re-downloads
         '^(prefetch|search-index)' { 12; break }
         '^(wu-cache|wu-full|bits-cache|office-c2r)' { 3; break }
         default { 1 }

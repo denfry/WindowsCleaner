@@ -13,7 +13,7 @@ Written in PowerShell, with a desktop app on top. Free and MIT-licensed.
 
 | | |
 |---|---|
-| **Disk cleanup** | 110 tasks: browsers, developer tools, messengers, games, system caches, Windows Update, every local disk |
+| **Disk cleanup** | 118 tasks: browsers, developer tools, messengers, games, system caches, Windows Update, every local disk |
 | **Optimize** | 77 tweaks for performance, privacy, debloat and network. Each one is backed up and can be undone |
 | **Troubleshoot** | 43 read-only checks; you pick which problems to repair |
 | **Startup apps** | Turns entries on and off the way Task Manager does |
@@ -151,12 +151,16 @@ Run the scripts from an elevated PowerShell. Each one supports `-WhatIf` and
 <details>
 <summary>What each category cleans</summary>
 
-- **Browsers**: Chrome, Edge, Firefox, Opera, Yandex, Brave, Vivaldi, all profiles.
+- **Browsers**: Chrome, Edge, Firefox, Opera, Yandex, Brave, Vivaldi, Arc, Comet, Zen,
+  LibreWolf, Waterfox, Floorp, Mullvad, Pale Moon, Thorium, Whale, Chromium; all profiles
+  and Beta/Dev/Canary channels. Only cache folders, never cookies, history or logins.
 - **DevTools**: npm, pnpm, Yarn, pip, uv, poetry, NuGet, Gradle, Maven, Go, cargo, Pub,
-  winget, Chocolatey, Scoop, conda, VS Code, JetBrains, Visual Studio, Docker and WSL logs.
-  ML model and browser-automation caches (Hugging Face, torch, Playwright) are off by default.
+  winget, Chocolatey, Scoop, conda, VS Code and its forks (Insiders, VSCodium, Cursor,
+  Windsurf, Antigravity, Trae, Kiro), JetBrains, Visual Studio, Docker and WSL logs.
+  ML model and browser-automation caches (Hugging Face, torch, Playwright) and the Maven
+  local repository are off by default.
 - **Apps**: UWP caches, Teams, Discord, Slack, Spotify, Telegram, WhatsApp, Zoom, other
-  Electron apps, Office and OneDrive caches, Adobe media cache, GPU vendor apps.
+  Electron apps, 1C:Enterprise metadata cache, Office and OneDrive caches, Adobe media cache, GPU vendor apps.
 - **Games**: Steam, Epic, Battle.net, GOG, EA, Ubisoft, Riot and Xbox launcher caches and
   logs; Unreal, Unity and Godot caches; per-game shader caches on every disk.
 - **System**: user and Windows temp, service-account temp, thumbnail and icon caches,

@@ -531,6 +531,26 @@
       "name": "Кэш Vivaldi",
       "explain": ""
     },
+    "arc": {
+      "name": "Кэш Arc",
+      "explain": ""
+    },
+    "comet": {
+      "name": "Кэш Comet (Perplexity)",
+      "explain": ""
+    },
+    "chromium-forks": {
+      "name": "Кэши браузеров на Chromium (Thorium / Naver Whale)",
+      "explain": ""
+    },
+    "zen": {
+      "name": "Кэш Zen Browser",
+      "explain": ""
+    },
+    "firefox-forks": {
+      "name": "Кэши браузеров на базе Firefox (LibreWolf / Waterfox / Floorp / Mullvad / Pale Moon)",
+      "explain": ""
+    },
     "chrome-ai-model": {
       "name": "Локальная ИИ-модель Chrome (Gemini Nano, ~4 ГБ)",
       "explain": ""
@@ -557,6 +577,10 @@
     },
     "vscode": {
       "name": "Кэш VS Code",
+      "explain": ""
+    },
+    "vscode-forks": {
+      "name": "Кэши редакторов семейства VS Code (Insiders / VSCodium / Cursor / Windsurf / Antigravity / Trae / Kiro)",
       "explain": ""
     },
     "jetbrains": {
@@ -613,6 +637,10 @@
     },
     "ml-caches": {
       "name": "Кэши ML-моделей и автоматизации браузера (HuggingFace / torch / Playwright / Puppeteer)",
+      "explain": ""
+    },
+    "maven-repo": {
+      "name": "Локальный репозиторий Maven (скачивается заново при сборке)",
       "explain": ""
     },
     "nuget-global": {
@@ -681,6 +709,10 @@
     },
     "messengers": {
       "name": "Кэши и журналы Zoom / Skype / Signal / Viber",
+      "explain": ""
+    },
+    "1c-cache": {
+      "name": "Кэш метаданных и дампы 1С:Предприятия",
       "explain": ""
     },
     "electron-generic": {

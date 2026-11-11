@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Cleanup 110 → 118.** New browsers: Arc, Comet (Perplexity), Zen, Firefox forks
+  (LibreWolf, Waterfox, Floorp, Mullvad Browser, Pale Moon) and Chromium forks (Thorium,
+  Naver Whale). Chrome, Edge and Brave also cover their Beta/Dev/Canary/Nightly channels,
+  Chrome covers plain Chromium.
+- VS Code-family editors (Insiders, VSCodium, Cursor, Windsurf, Antigravity, Trae, Kiro).
+- 1C:Enterprise metadata cache and dumps (Moderate, skipped while 1C runs).
+- Maven local repository (Aggressive, off by default, like the NuGet global folder).
+
+### Changed
+- All Chromium browsers share one cache-folder set (`Get-ChromiumCachePath`), which adds
+  `GPUPersistentCache`, `extensions_crx_cache` and Dawn caches to Yandex, Brave and Vivaldi.
+- VS Code also clears `CachedExtensionVSIXs`, profile cache, logs and crash reports.
+  `User\` (settings, workspace state) is never touched.
+
 ## [6.5.1] - 2026-11-05
 
 ### Security

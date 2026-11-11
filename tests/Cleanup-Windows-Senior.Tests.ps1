@@ -163,6 +163,46 @@ Describe 'v6.2 coverage & mechanisms' {
     }
 }
 
+Describe 'browser & work-tool coverage' {
+    It 'adds the new browsers and tools' {
+        $ids = 'arc','comet','zen','firefox-forks','chromium-forks','vscode-forks','maven-repo','1c-cache'
+        @($script:Reg | Where-Object Id -in $ids).Count | Should -Be $ids.Count
+    }
+    It 'never lets two browser tasks close the same process' {
+        $procs = @($script:Reg | Where-Object Category -eq 'Browsers' | Where-Object Id -ne 'chrome-ai-model' | ForEach-Object { $_.Processes })
+        @($procs | Group-Object | Where-Object Count -gt 1) | Should -BeNullOrEmpty
+    }
+    It 'gives every Chromium browser the same cache-only folder set' {
+        $paths = @(Get-ChromiumCachePath 'R')
+        $paths | Should -Contain 'R\*\Cache\*'
+        $paths | Should -Contain 'R\GPUPersistentCache\*'
+        ($paths -join ';') | Should -Not -Match 'Cookies|History|Login Data|Local Storage|IndexedDB|Extensions\\|Sessions|Bookmarks'
+        foreach ($id in 'chrome', 'edge', 'yandex', 'brave', 'vivaldi', 'arc', 'comet') {
+            $t = $script:Reg | Where-Object Id -eq $id
+            @($t.Paths | Where-Object { $_ -like '*\User Data\`*\Service Worker\CacheStorage\`*' }).Count | Should -BeGreaterThan 0 -Because $id
+        }
+    }
+    It 'keeps Firefox-family tasks inside the local cache profile' {
+        foreach ($id in 'firefox', 'zen', 'firefox-forks') {
+            $t = $script:Reg | Where-Object Id -eq $id
+            @($t.Paths | Where-Object { $_ -notmatch '\\(cache2|startupCache|thumbnails|shader-cache|Crash Reports\\pending)\\\*$' }) | Should -BeNullOrEmpty -Because $id
+        }
+    }
+    It 'cleans VS Code-family caches but never the User folder' {
+        $t = @($script:Reg | Where-Object Id -in 'vscode', 'vscode-forks')
+        ($t.Paths -join ';') | Should -Match 'Cursor\\CachedExtensionVSIXs'
+        @($t.Paths | Where-Object { $_ -match '\\(User|globalStorage|workspaceStorage|WebStorage)\\' }) | Should -BeNullOrEmpty
+    }
+    It 'keeps the Maven repository opt-in and 1C limited to the rebuildable local cache' {
+        $m = $script:Reg | Where-Object Id -eq 'maven-repo'
+        $m.DefaultOn | Should -BeFalse
+        $m.Risk      | Should -Be 'Aggressive'
+        $c = $script:Reg | Where-Object Id -eq '1c-cache'
+        $c.Processes | Should -Contain '1cv8'
+        @($c.Paths | Where-Object { $_ -notlike '<USER>\AppData\Local\1C\1cv8\*' }) | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'v6.3 safety & coverage' {
     It 'moves irreversible / counter-productive tasks off the default path' {
         ($script:Reg | Where-Object Id -eq 'dism-resetbase').Risk | Should -Be 'Dangerous'

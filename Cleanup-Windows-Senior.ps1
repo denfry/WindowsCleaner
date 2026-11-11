@@ -792,41 +792,62 @@ function New-CleanupTask {
     }
 }
 
+# Cache-only folders of a Chromium "User Data" root: per-profile caches under
+# <root>\<profile>\ and browser-wide shader / update-payload / crash caches under <root>\.
+# Never cookies, history, storage or extensions.
+function Get-ChromiumCachePath {
+    param([string[]]$Root)
+    foreach ($r in $Root) {
+        foreach ($d in 'Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Service Worker\CacheStorage') {
+            "$r\*\$d\*"
+        }
+        foreach ($d in 'GrShaderCache', 'ShaderCache', 'GraphiteDawnCache', 'GPUPersistentCache',
+                       'component_crx_cache', 'extensions_crx_cache', 'Crashpad\reports') {
+            "$r\$d\*"
+        }
+    }
+}
+
+# Cache folders of a Gecko (Firefox-family) local "Profiles" root.
+function Get-GeckoCachePath {
+    param([string[]]$ProfilesRoot)
+    foreach ($r in $ProfilesRoot) {
+        foreach ($d in 'cache2', 'startupCache', 'thumbnails', 'shader-cache') { "$r\*\$d\*" }
+    }
+}
+
+# Cache / log folders of a VS Code-family editor, by its AppData\Roaming folder name.
+# User\ (settings, workspaceStorage, history) is never touched.
+function Get-VSCodeCachePath {
+    param([string[]]$Name)
+    foreach ($n in $Name) {
+        foreach ($d in 'Cache', 'CachedData', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache',
+                       'Service Worker\CacheStorage', 'CachedExtensionVSIXs', 'CachedProfilesData', 'logs', 'Crashpad\reports') {
+            "<USER>\AppData\Roaming\$n\$d\*"
+        }
+    }
+}
+
 function Get-CleanupTaskRegistry {
     @(
         # ---------------- Browsers (Safe) ----------------
-        # Chromium keeps per-profile caches under User Data\<profile>\ and browser-wide
-        # shader / component / crash caches directly under User Data\.
-        New-CleanupTask chrome 'Chrome cache' Browsers Safe -Processes chrome -Paths @(
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\Cache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\Code Cache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\GPUCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\DawnGraphiteCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\DawnWebGPUCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\*\Service Worker\CacheStorage\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\GrShaderCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\ShaderCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\GraphiteDawnCache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\component_crx_cache\*',
-            '<USER>\AppData\Local\Google\Chrome\User Data\Crashpad\reports\*')
-        New-CleanupTask edge 'Edge cache' Browsers Safe -Processes msedge -Paths @(
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Cache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Code Cache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\GPUCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\DawnGraphiteCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\DawnWebGPUCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Service Worker\CacheStorage\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\GrShaderCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\ShaderCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\GraphiteDawnCache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\component_crx_cache\*',
-            '<USER>\AppData\Local\Microsoft\Edge\User Data\Crashpad\reports\*')
-        New-CleanupTask firefox 'Firefox cache' Browsers Safe -Processes firefox -Paths @(
-            '<USER>\AppData\Local\Mozilla\Firefox\Profiles\*\cache2\*',
-            '<USER>\AppData\Local\Mozilla\Firefox\Profiles\*\startupCache\*',
-            '<USER>\AppData\Local\Mozilla\Firefox\Profiles\*\thumbnails\*',
-            '<USER>\AppData\Local\Mozilla\Firefox\Profiles\*\shader-cache\*',
-            '<USER>\AppData\Roaming\Mozilla\Firefox\Crash Reports\pending\*')
+        # A browser task closes its -Processes when the user allows it, so a task only
+        # lists data roots owned by exactly those processes (preview channels share the
+        # stable executable name; forks with their own executable get their own task).
+        New-CleanupTask chrome 'Chrome cache' Browsers Safe -Processes chrome -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Google\Chrome\User Data',
+            '<USER>\AppData\Local\Google\Chrome Beta\User Data',
+            '<USER>\AppData\Local\Google\Chrome Dev\User Data',
+            '<USER>\AppData\Local\Google\Chrome SxS\User Data',
+            '<USER>\AppData\Local\Chromium\User Data'))
+        New-CleanupTask edge 'Edge cache' Browsers Safe -Processes msedge -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Microsoft\Edge\User Data',
+            '<USER>\AppData\Local\Microsoft\Edge Beta\User Data',
+            '<USER>\AppData\Local\Microsoft\Edge Dev\User Data',
+            '<USER>\AppData\Local\Microsoft\Edge SxS\User Data'))
+        New-CleanupTask firefox 'Firefox cache' Browsers Safe -Processes firefox -Paths (
+            @(Get-GeckoCachePath @('<USER>\AppData\Local\Mozilla\Firefox\Profiles')) +
+            @('<USER>\AppData\Roaming\Mozilla\Firefox\Crash Reports\pending\*'))
         New-CleanupTask opera 'Opera cache' Browsers Safe -Processes opera -Paths @(
             '<USER>\AppData\Roaming\Opera Software\Opera Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera Stable\GPUCache\*',
@@ -834,26 +855,33 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Opera Software\Opera Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\GPUCache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Code Cache\*',
             '<USER>\AppData\Local\Opera Software\Opera GX Stable\Cache\*')
-        New-CleanupTask yandex 'Yandex cache' Browsers Safe -Processes browser -Paths @(
-            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Cache\*',
-            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Code Cache\*',
-            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\GPUCache\*',
-            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\GrShaderCache\*',
-            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\ShaderCache\*')
-        New-CleanupTask brave 'Brave cache' Browsers Safe -Processes brave -Paths @(
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Cache\*',
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Code Cache\*',
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\GPUCache\*',
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\GrShaderCache\*',
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\ShaderCache\*',
-            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\component_crx_cache\*')
-        New-CleanupTask vivaldi 'Vivaldi cache' Browsers Safe -Processes vivaldi -Paths @(
-            '<USER>\AppData\Local\Vivaldi\User Data\*\Cache\*',
-            '<USER>\AppData\Local\Vivaldi\User Data\*\Code Cache\*',
-            '<USER>\AppData\Local\Vivaldi\User Data\*\GPUCache\*',
-            '<USER>\AppData\Local\Vivaldi\User Data\GrShaderCache\*',
-            '<USER>\AppData\Local\Vivaldi\User Data\ShaderCache\*')
+        New-CleanupTask yandex 'Yandex cache' Browsers Safe -Processes browser -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data'))
+        New-CleanupTask brave 'Brave cache' Browsers Safe -Processes brave -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data',
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser-Beta\User Data',
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser-Nightly\User Data'))
+        New-CleanupTask vivaldi 'Vivaldi cache' Browsers Safe -Processes vivaldi -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Vivaldi\User Data'))
+        # Arc ships as an MSIX package: its Chromium profile lives in the package cache.
+        New-CleanupTask arc 'Arc cache' Browsers Safe -Processes Arc -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Packages\TheBrowserCompany.Arc_*\LocalCache\Local\Arc\User Data'))
+        New-CleanupTask comet 'Comet (Perplexity) cache' Browsers Safe -Processes comet -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Perplexity\Comet\User Data'))
+        New-CleanupTask chromium-forks 'Chromium-family caches (Thorium / Naver Whale)' Browsers Safe -Processes thorium, whale -Paths (Get-ChromiumCachePath @(
+            '<USER>\AppData\Local\Thorium\User Data',
+            '<USER>\AppData\Local\Naver\Naver Whale\User Data'))
+        New-CleanupTask zen 'Zen Browser cache' Browsers Safe -Processes zen -Paths (
+            @(Get-GeckoCachePath @('<USER>\AppData\Local\zen\Profiles')) +
+            @('<USER>\AppData\Roaming\zen\Crash Reports\pending\*'))
+        New-CleanupTask firefox-forks 'Firefox-family caches (LibreWolf / Waterfox / Floorp / Mullvad / Pale Moon)' Browsers Safe -Processes librewolf, waterfox, floorp, mullvadbrowser, palemoon -Paths (Get-GeckoCachePath @(
+            '<USER>\AppData\Local\librewolf\Profiles',
+            '<USER>\AppData\Local\Waterfox\Profiles',
+            '<USER>\AppData\Local\Floorp\Profiles',
+            '<USER>\AppData\Local\Mullvad\MullvadBrowser\Profiles',
+            '<USER>\AppData\Local\Moonchild Productions\Pale Moon\Profiles'))
         # Chrome's on-device Gemini Nano model (~4 GB). Chrome downloads it again unless
         # the optimizer's priv-chrome-ai policy is applied, so it is opt-in here.
         New-CleanupTask chrome-ai-model 'Chrome on-device AI model (Gemini Nano, ~4 GB)' Browsers Aggressive -DefaultOn $false -Processes chrome -Paths @(
@@ -867,11 +895,9 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\NuGet\plugins-cache\*')
         New-CleanupTask yarn 'Yarn cache' DevTools Safe -Paths @('<USER>\AppData\Local\Yarn\Cache\*')
         New-CleanupTask gradle 'Gradle cache' DevTools Safe -Paths @('<USER>\.gradle\caches\*')
-        New-CleanupTask vscode 'VS Code cache' DevTools Safe -Paths @(
-            '<USER>\AppData\Roaming\Code\Cache\*',
-            '<USER>\AppData\Roaming\Code\CachedData\*',
-            '<USER>\AppData\Roaming\Code\Code Cache\*',
-            '<USER>\AppData\Roaming\Code\GPUCache\*')
+        New-CleanupTask vscode 'VS Code cache' DevTools Safe -Paths (Get-VSCodeCachePath 'Code')
+        New-CleanupTask vscode-forks 'VS Code-family editor caches (Insiders / VSCodium / Cursor / Windsurf / Antigravity / Trae / Kiro)' DevTools Safe -Paths (
+            Get-VSCodeCachePath 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf', 'Antigravity', 'Trae', 'Kiro')
         New-CleanupTask jetbrains 'JetBrains IDE caches, logs & temp' DevTools Safe -Paths @(
             '<USER>\AppData\Local\JetBrains\*\caches\*',
             '<USER>\AppData\Local\JetBrains\*\log\*',
@@ -954,6 +980,9 @@ function Get-CleanupTaskRegistry {
         # because it breaks offline builds until then.
         New-CleanupTask nuget-global 'NuGet global packages folder (re-downloaded on restore)' DevTools Aggressive -DefaultOn $false -Paths @(
             '<USER>\.nuget\packages\*')
+        # Like nuget-global: every artifact is downloaded again on the next build.
+        New-CleanupTask maven-repo 'Maven local repository (re-downloaded on build)' DevTools Aggressive -DefaultOn $false -Paths @(
+            '<USER>\.m2\repository\*')
         New-CleanupTask docker-logs 'Docker Desktop / WSL logs & caches' DevTools Safe -Paths @(
             '<USER>\AppData\Local\Docker\log\*',
             '<USER>\AppData\Roaming\Docker Desktop\Cache\*',
@@ -1005,6 +1034,11 @@ function Get-CleanupTaskRegistry {
         New-CleanupTask office-c2r 'Office Click-to-Run update downloads (>7 days)' Apps Moderate -AgeDays 7 -Paths @(
             '%ProgramFiles%\Microsoft Office\Updates\Download\PackageFiles\*',
             '%ProgramFiles(x86)%\Microsoft Office\Updates\Download\PackageFiles\*')
+        # 1C:Enterprise keeps one metadata-cache folder (a GUID) per infobase and rebuilds
+        # it on the next start. Local only: the Roaming twins hold per-infobase settings.
+        New-CleanupTask 1c-cache '1C:Enterprise metadata cache & dumps' Apps Moderate -Processes 1cv8, 1cv8c, 1cv8s -Paths @(
+            '<USER>\AppData\Local\1C\1cv8\????????-????-????-????-????????????',
+            '<USER>\AppData\Local\1C\1cv8\dumps\*')
         New-CleanupTask onedrive 'OneDrive logs' Apps Safe -Paths @(
             '<USER>\AppData\Local\Microsoft\OneDrive\logs\*',
             '<USER>\AppData\Local\Microsoft\OneDrive\setup\logs\*')
