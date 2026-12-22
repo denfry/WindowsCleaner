@@ -11,7 +11,7 @@
 
 .NOTES
     Author : denfry  (https://github.com/denfry/WindowsCleaner)
-    Version : 6.5.1
+    Version : 6.6.0
     Requires: PowerShell 5.1+ (Windows). Administrator rights (auto-elevates).
 
 .EXAMPLE

@@ -20,7 +20,7 @@ The engine selects entries, runs them through `ShouldProcess` and writes a JSON 
 
 | Engine | Registry | Entry fields |
 |---|---|---|
-| Cleanup | `New-CleanupTask` × 110 | Id, Category, Risk, DefaultOn, Paths or Action, AgeDays, StopServices, Processes |
+| Cleanup | `New-CleanupTask` × 119 | Id, Category, Risk, DefaultOn, Paths or Action, AgeDays, StopServices, Processes |
 | Optimize | `New-RegTweak` / `New-SvcTweak` / `New-TaskTweak` / `New-CustomTweak` × 77 | Id, Area, Risk, DefaultOn, Spec (or Test/Backup/Apply/Undo blocks) |
 | Repair | `New-DiagnosticCheck` × 43 | Id, Category, Scan, Fix, FixRisk, Reboot |
 
@@ -29,8 +29,10 @@ The engine selects entries, runs them through `ShouldProcess` and writes a JSON 
 `-Exclude` wins over everything.
 
 **Cleanup paths** use tokens: `<USER>` expands to every profile (or the current one with
-`-CurrentUserOnly`), `<DRIVE>` to every local fixed disk, `<STEAM>` / `<STEAMLIB>` to Steam
-folders. Every item passes `Test-SafeToDelete` before deletion. It refuses paths shallower
+`-CurrentUserOnly`), `<DRIVE>` to every selected local fixed disk, `<STEAM>` / `<STEAMLIB>` to Steam
+folders. With `-Drives`, every expanded path is filtered to the selected disks, and action tasks
+carry a `DriveScope` (`System`, `Profiles`, `Any`) so they are skipped when the drive they touch is
+not selected. Every item passes `Test-SafeToDelete` before deletion. It refuses paths shallower
 than `X:\a\b`, and any path that is, or contains, a protected folder: Windows, Program
 Files, ProgramData, the Users folder, each profile and its known folders. Reparse points
 are deleted as links and never followed. Locked files can be queued for deletion at reboot

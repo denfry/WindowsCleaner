@@ -289,3 +289,61 @@ Describe 'Select-InstallerOrphan' {
         @(Select-InstallerOrphan -Files $script:Files -Referenced $null).Count | Should -Be 0
     }
 }
+
+Describe 'v6.6 cleanup coverage' {
+    It 'adds the new tasks to the registry' {
+        $script:Reg.Count | Should -BeGreaterOrEqual 119
+        foreach ($id in 'vscode-forks', 'pnpm-store', 'docker-all', 'updater-caches', 'lghub', 'steam-temp',
+                        'programdata-temp', 'system-logs', 'esd-files') {
+            ($script:Reg | Where-Object Id -eq $id) | Should -Not -BeNullOrEmpty -Because $id
+        }
+    }
+    It 'keeps irreversible and expensive resets opt-in' {
+        foreach ($id in 'pnpm-store', 'docker-all', 'esd-files') {
+            ($script:Reg | Where-Object Id -eq $id).DefaultOn | Should -BeFalse -Because $id
+        }
+        ($script:Reg | Where-Object Id -eq 'esd-files').Risk | Should -Be 'Dangerous'
+        ($script:Reg | Where-Object Id -eq 'pnpm-store').Risk | Should -Be 'Aggressive'
+        ($script:Reg | Where-Object Id -eq 'docker-all').Risk | Should -Be 'Aggressive'
+        ($script:Reg | Where-Object Id -eq 'updater-caches').Risk | Should -Be 'Safe'
+    }
+    It 'extends the existing caches with media, logs and local app data' {
+        $chrome = ($script:Reg | Where-Object Id -eq 'chrome').Paths -join ';'
+        $chrome | Should -Match 'Media Cache'
+        $chrome | Should -Match 'Shared Dictionary'
+        $chrome | Should -Match 'ScriptCache'
+        $discord = ($script:Reg | Where-Object Id -eq 'discord').Paths -join ';'
+        $discord | Should -Match '\\logs\\'
+        $generic = ($script:Reg | Where-Object Id -eq 'electron-generic').Paths -join ';'
+        $generic | Should -Match 'AppData\\Local\\\*\\Cache'
+        $sql = ($script:Reg | Where-Object Id -eq 'updater-caches').Paths -join ';'
+        $sql | Should -Match '\*-updater\\pending'
+        $steam = ($script:Reg | Where-Object Id -eq 'steam-temp').Paths -join ';'
+        $steam | Should -Match 'downloading'
+    }
+    It 'marks disk-touching actions with their drive scope' {
+        ($script:Reg | Where-Object Id -eq 'docker').DriveScope  | Should -Be 'Profiles'
+        ($script:Reg | Where-Object Id -eq 'pnpm').DriveScope    | Should -Be 'Profiles'
+        ($script:Reg | Where-Object Id -eq 'dns-flush').DriveScope | Should -Be 'Any'
+        ($script:Reg | Where-Object Id -eq 'dism-cleanup').DriveScope | Should -Be 'System'
+        ($script:Reg | Where-Object Id -eq 'vhdx-compact').DriveScope | Should -Be 'Profiles'
+    }
+    It 'filters expanded paths and action scopes by -Drives' {
+        $saved = $Drives
+        try {
+            $sys = Get-CleanupDriveLetter ($env:SystemDrive + '\')
+            $Drives = @($sys)
+            $p = @(Expand-TaskPath @('%WINDIR%\Temp\*'))
+            $p.Count | Should -Be 1
+            (Get-CleanupDriveLetter $p[0]) | Should -Be $sys
+            (Test-CleanupDriveScope 'System') | Should -BeTrue
+
+            $Drives = @('Q')
+            @(Expand-TaskPath @('<USER>\AppData\Local\Temp\*')).Count | Should -Be 0
+            (Test-CleanupDriveScope 'System')   | Should -BeFalse
+            (Test-CleanupDriveScope 'Profiles') | Should -BeFalse
+            (Test-CleanupDriveScope 'Any')      | Should -BeTrue
+        }
+        finally { $Drives = $saved }
+    }
+}

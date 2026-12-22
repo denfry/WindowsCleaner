@@ -121,7 +121,8 @@
     "Dismiss": "Скрыть",
     "Done in {0} s.": "Готово за {0} с.",
     "Drive-level tasks limited to: {0}": "Задачи уровня дисков только для: {0}",
-    "DRIVES": "ДИСКИ",
+    "All drives ({0})": "Все диски ({0})",
+    "Some system and app actions run outside the selected drives.": "Некоторые операции Windows и приложений могут затронуть другие диски.",
     "Drives:": "Диски:",
     "Dry run": "Проверка",
     "Each Apply run saves the previous values of everything it changes. Undo puts them back.": "Каждое применение сохраняет прежние значения всего, что меняет. Отмена возвращает их обратно.",
@@ -172,9 +173,15 @@
     "KB": "КБ",
     "Keyboard shortcuts": "Сочетания клавиш",
     "Language": "Язык",
-    "Language, where things are kept, and links.": "Язык, где хранятся данные, и ссылки.",
+    "Appearance, language and application data.": "Оформление, язык и данные приложения.",
+    "Theme": "Тема",
+    "Ocean": "Океан",
+    "Light": "Светлая",
+    "Violet": "Фиолетовая",
+    "Could not save theme.": "Не удалось сохранить тему.",
+    "Drives": "Диски",
+    "Last cleanup": "Последняя очистка",
     "Last check: {0}": "Последняя проверка: {0}",
-    "LAST CLEANUP": "ПОСЛЕДНЯЯ ОЧИСТКА",
     "Last result: {0}": "Последний результат: {0}",
     "Last run": "Последний запуск",
     "Leave other Windows accounts untouched.": "Не трогать другие учётные записи Windows.",
@@ -227,7 +234,7 @@
     "Open raw report": "Открыть JSON-отчёт",
     "Open System Restore": "Открыть восстановление системы",
     "Open the log to see what went wrong.": "Откройте журнал, чтобы увидеть, что пошло не так.",
-    "OPTIMIZATION": "ОПТИМИЗАЦИЯ",
+    "Optimization": "Оптимизация",
     "Optimization backups": "Резервные копии оптимизации",
     "Optimize": "Оптимизация",
     "Optimize Windows": "Оптимизация Windows",
@@ -330,7 +337,7 @@
     "Skipped {0}, errors {1}. Undo & restore can revert this run.": "Пропущено: {0}, ошибок: {1}. Отменить можно на странице «Откат и восстановление».",
     "Smart scan": "Умная проверка",
     "Smart scan finished: {0} of junk, {1} problem(s), {2} warning(s).": "Умная проверка завершена: мусора - {0}, проблем - {1}, предупреждений - {2}.",
-    "Smart scan measures the junk the cleanup would remove and runs the read-only health checks. Nothing is changed until you confirm.": "Умная проверка измеряет мусор, который удалит очистка, и запускает проверки состояния только на чтение. Ничего не меняется без вашего подтверждения.",
+    "Smart scan measures the junk the cleanup would remove and runs the read-only health checks. Nothing is changed until you confirm.": "Узнайте, сколько места можно освободить и что требует внимания. Проверка ничего не удаляет.",
     "Some changes take effect after signing out or restarting.": "Некоторые изменения вступят в силу после выхода из системы или перезагрузки.",
     "Source": "Источник",
     "Source: {0}": "Источник: {0}",
@@ -768,7 +775,7 @@
       "explain": ""
     },
     "win-misc": {
-      "name": "Прочие кэши Windows (автономные веб-страницы, временные файлы поиска, PerfLogs)",
+      "name": "Прочие кэши Windows (автономные веб-страницы, поиск, PerfLogs, метаданные устройств)",
       "explain": ""
     },
     "bits-cache": {
@@ -942,6 +949,42 @@
     "vhdx-compact": {
       "name": "Сжать виртуальные диски WSL2 / Docker (останавливает запущенные дистрибутивы)",
       "explain": ""
+    },
+    "vscode-forks": {
+      "name": "Кэш редакторов на базе VS Code",
+      "explain": "Очищает кэш Cursor, Windsurf, VS Code Insiders и VSCodium."
+    },
+    "pnpm-store": {
+      "name": "Полный сброс хранилища pnpm",
+      "explain": "При следующей установке пакеты придётся скачать заново."
+    },
+    "docker-all": {
+      "name": "Глубокая очистка Docker",
+      "explain": "Удаляет остановленные контейнеры, неиспользуемые образы и сети, а также кэш сборки. Данные в удалённых контейнерах будут потеряны."
+    },
+    "updater-caches": {
+      "name": "Установщики обновлений Electron",
+      "explain": "Приложениям может потребоваться повторная загрузка обновлений."
+    },
+    "lghub": {
+      "name": "Кэш обновлений Logitech G HUB",
+      "explain": "Удаляет временные файлы обновлений G HUB."
+    },
+    "steam-temp": {
+      "name": "Незавершённые загрузки и временные файлы Steam",
+      "explain": "Прерванные загрузки игр может потребоваться начать заново."
+    },
+    "programdata-temp": {
+      "name": "Временные файлы ProgramData",
+      "explain": "Удаляет временные файлы старше семи дней."
+    },
+    "system-logs": {
+      "name": "Системные журналы Windows",
+      "explain": "Удаляет журналы LogFiles и SQM. Они могут понадобиться для диагностики."
+    },
+    "esd-files": {
+      "name": "Файлы ESD для сброса Windows",
+      "explain": "После удаления локальный сброс Windows может стать недоступен."
     }
   },
   "tweaks": {

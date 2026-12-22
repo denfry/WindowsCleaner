@@ -4,6 +4,31 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.6.0] - 2026-12-22
+
+### Added
+- Redesigned desktop overview with Ocean, Light and Violet themes, sidebar
+  language switching and a drive picker with free space and usage meters.
+- The drive picker remembers an empty selection across restarts. Cancelling
+  a language change keeps the previous setting.
+- **Cleanup coverage 110 → 119.** New tasks: VS Code fork caches (Cursor, Windsurf,
+  Insiders, VSCodium), Electron auto-updater installers, Logitech G HUB update cache,
+  interrupted Steam downloads, `ProgramData\Temp`, System32 log files, Windows ESD
+  installation files (Dangerous, opt-in), plus full pnpm store reset and deeper Docker
+  image prune (Aggressive, opt-in).
+- Existing tasks now cover browser media caches, shared dictionaries and script caches,
+  Discord/Slack/Teams logs and extra caches, WhatsApp local caches, local Chromium app
+  caches, Yarn Berry, Rust temp downloads, Steam HTML cache, GOG/Battle.net logs,
+  DaVinci Resolve logs, WER temp, diagnostic snapshots, device metadata cache and
+  `inetpub` IIS logs.
+
+### Changed
+- **`-Drives` now scopes every file cleanup task**, not only `<DRIVE>` tokens: selecting
+  `D` leaves `C:` untouched. Drive-bound action tasks carry a `DriveScope`
+  (`System` / `Profiles` / `Any`) and are skipped when their drive is not selected.
+- Unknown drive letters passed to `-Drives` now fail with a clear error instead of
+  silently doing nothing.
+
 ## [6.5.1] - 2026-11-05
 
 ### Security

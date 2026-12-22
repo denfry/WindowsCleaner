@@ -14,7 +14,7 @@ BeforeAll {
     # Load the pure helper functions (and the shared library they use) without running the app.
     . (Join-Path $PSScriptRoot '..\WinSenior.Common.ps1')
     $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script:Gui), [ref]$null, [ref]$null)
-    $want = 'ConvertTo-WsCmdArg', 'Get-WsMaxAge', 'Get-WsSelectionArg', 'Split-WsLogChunk', 'Format-WsEngineLine',
+    $want = 'Set-WsTheme', 'Sync-WsLanguage', 'Save-GuiSettings', 'Get-GuiSettings', 'New-WsDriveRow', 'Test-WsDriveSelected', 'ConvertTo-WsCmdArg', 'Get-WsMaxAge', 'Get-WsSelectionArg', 'Split-WsLogChunk', 'Format-WsEngineLine',
             'Get-WsStepName', 'ConvertTo-WsDate', 'Get-WsHistoryEntry', 'ConvertTo-WsReportHtml',
             'T', 'Get-WsRegText', 'Resolve-WsLanguage', 'Import-WsLanguage', 'Format-WsSize'
     $defs = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $want -contains $n.Name }, $false)
@@ -25,6 +25,59 @@ BeforeAll {
 }
 
 Describe 'WinSenior.Gui.ps1' {
+    It 'distinguishes all drives from an empty or partial selection after JSON reload' {
+        $saved = '{"Drives":[],"Subset":["d:\\"]}' | ConvertFrom-Json
+        Test-WsDriveSelected $null 'C' | Should -BeTrue
+        Test-WsDriveSelected $saved.Drives 'C' | Should -BeFalse
+        Test-WsDriveSelected $saved.Subset 'C' | Should -BeFalse
+        Test-WsDriveSelected $saved.Subset 'D' | Should -BeTrue
+    }
+    It 'changes themes on a live WPF tree and synchronizes the language controls' {
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
+        $Win = [System.Windows.Markup.XamlReader]::Parse($script:XamlText)
+        $W = @{}
+        foreach ($name in 'LblTheme','LblLanguage','RbLangAuto','RbLangRu','RbLangEn') {
+            $W[$name] = $Win.FindName($name)
+        }
+        foreach ($name in 'Light','Violet','Ocean') {
+            $old = $Win.Background.Color
+            Set-WsTheme $name
+            $Win.Background.Color | Should -Not -Be $old
+            $script:Theme | Should -Be $name
+        }
+        foreach ($lang in 'ru','en') {
+            $script:LangSetting = $script:Lang = $lang
+            Sync-WsLanguage
+            $W.LblLanguage.Text | Should -BeExactly $lang.ToUpperInvariant()
+            $W["RbLang$lang"].IsChecked | Should -BeTrue
+        }
+        $Win.Close()
+    }
+    It 'round-trips unchecked drives through the GUI settings file' {
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
+        $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$script:XamlText)))
+        $W = @{}
+        foreach ($name in 'TxtMaxAge','PanelCleanOptions','ChkCurrentUser','ChkRestore','ChkDefer','ChkSkipOpt','ChkCloseApps','ChkConservative','ChkOptRestore') {
+            $W[$name] = $Win.FindName($name)
+        }
+        $script:SettingsFile = Join-Path $TestDrive 'gui-settings.json'
+        $script:CleanRows = $script:OptRows = @([pscustomobject]@{ Selected = $true; Id = 'test' })
+        $script:DriveChecks = @([pscustomobject]@{ Tag = 'C'; IsChecked = $false })
+        $script:LangSetting = 'auto'
+        $script:Theme = 'Violet'
+        $script:LogOpen = $false
+        $script:LogHeight = 220
+        Save-GuiSettings | Should -BeTrue
+        $settings = Get-GuiSettings
+        $settings.Theme | Should -Be Violet
+        Test-WsDriveSelected $settings.Drives 'C' | Should -BeFalse
+        $script:DriveChecks[0].IsChecked = $true
+        Save-GuiSettings | Should -BeTrue
+        Test-WsDriveSelected (Get-GuiSettings).Drives 'C' | Should -BeTrue
+        $row = New-WsDriveRow ([pscustomobject]@{ Name = 'C:'; VolumeLabel = 'System'; TotalSize = 100GB; AvailableFreeSpace = 25GB })
+        $row.Children[1].Value | Should -Be 75
+        $Win.Close()
+    }
     It 'parses without errors' {
         $errors = $null
         [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script:Gui), [ref]$null, [ref]$errors) | Out-Null
@@ -99,6 +152,36 @@ Describe 'WinSenior.Gui.ps1' {
         $line | Should -Match 'BtnScan'
         foreach ($b in 'BtnClean', 'BtnOptApply', 'BtnRepFix', 'BtnRepFixAll', 'BtnUndoLast', 'BtnRestorePoint', 'BtnSchedInstall') {
             $line | Should -Not -Match "'$b'"
+        }
+    }
+    It 'wires every named Button, CheckBox and RadioButton in the XAML' {
+        $xml = [xml]$script:XamlText
+        $unwired = @()
+        foreach ($node in $xml.SelectNodes('//Button[@*[local-name()="Name"]]')) {
+            $name = $node.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
+            if ($script:Src -notmatch ([regex]::Escape("`$W.$name") + '\.Add_Click') -and
+                $script:Src -notmatch ([regex]::Escape("`$W['$name']") + '\.Add_Click')) { $unwired += $name }
+        }
+        $unwired | Should -BeNullOrEmpty
+        $unused = @()
+        foreach ($type in 'CheckBox', 'RadioButton') {
+            foreach ($node in $xml.SelectNodes("//${type}[@*[local-name()=`"Name`"]]")) {
+                $name = $node.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
+                if ([regex]::Matches($script:Src, [regex]::Escape($name)).Count -lt 2) { $unused += $name }
+            }
+        }
+        $unused | Should -BeNullOrEmpty
+    }
+    It 'passes each cleanup option checkbox through to its engine argument' {
+        foreach ($pair in @(
+                @('ChkCurrentUser', '-CurrentUserOnly'),
+                @('ChkRestore', '-NoRestorePoint'),
+                @('ChkDefer', '-DeferLocked'),
+                @('ChkSkipOpt', '-SkipOptimization'),
+                @('ChkConservative', '-Conservative'),
+                @('ChkCloseApps', '-CloseApps'),
+                @('ChkOptRestore', '-NoRestorePoint'))) {
+            $script:Src | Should -Match ([regex]::Escape("`$W.$($pair[0]).IsChecked") + '[^\r\n]*' + [regex]::Escape("'$($pair[1])'"))
         }
     }
 }
@@ -285,6 +368,13 @@ Describe 'GUI language' {
             if ($a -ne $b) { "$k -> $($script:Pack.Ui[$k])" }
         })
         $bad | Should -BeNullOrEmpty
+    }
+    It 'has localized names and explanations for the new cleanup tasks' {
+        $script:TrReg = $script:Pack.Reg
+        foreach ($id in 'vscode-forks','pnpm-store','docker-all','updater-caches','lghub','steam-temp','programdata-temp','system-logs','esd-files') {
+            Get-WsRegText 'tasks' $id 'name' '' | Should -Not -BeNullOrEmpty
+            Get-WsRegText 'tasks' $id 'explain' '' | Should -Not -BeNullOrEmpty
+        }
     }
     It 'has names for the registry entries and reads them by id' {
         $script:Pack.Reg['tasks'].Count  | Should -BeGreaterThan 30

@@ -13,7 +13,7 @@ Written in PowerShell, with a desktop app on top. Free and MIT-licensed.
 
 | | |
 |---|---|
-| **Disk cleanup** | 110 tasks: browsers, developer tools, messengers, games, system caches, Windows Update, every local disk |
+| **Disk cleanup** | 119 tasks: browsers, developer tools, messengers, games, system caches, Windows Update, every local disk |
 | **Optimize** | 77 tweaks for performance, privacy, debloat and network. Each one is backed up and can be undone |
 | **Troubleshoot** | 43 read-only checks; you pick which problems to repair |
 | **Startup apps** | Turns entries on and off the way Task Manager does |
@@ -69,8 +69,9 @@ which ships with Windows.
 
 ![Optimize page with the live state of each tweak](docs/images/optimize.png)
 
-The window follows the Windows display language (English or Russian; you can switch it
-under *Settings*).
+The window follows the Windows display language by default. Use the sidebar or
+*Settings* to switch between English and Russian (restarts the window) or change
+the theme instantly. Choose Ocean, Light or Violet.
 
 - **Overview** shows disks, the last cleanup and recent runs. *Smart scan* measures the
   junk and runs the health checks in one pass.
@@ -130,7 +131,7 @@ Run the scripts from an elevated PowerShell. Each one supports `-WhatIf` and
 | `-IncludeDangerous` | | Allow the irreversible tier |
 | `-Conservative` | `-SafeMode` | Safe and Moderate only |
 | `-CurrentUserOnly` | `-cu` | Only the current profile (default: all users) |
-| `-Drives <letters>` | | Disks for drive-level cleanup (default: all local disks) |
+| `-Drives <letters>` | | Clean only files on these local disks, including drive-level tasks (default: all local disks) |
 | `-WhatIf` / `-DryRun` | `-dr` | Preview only |
 | `-Unattended` | `-Force`, `-f` | No prompts |
 | `-NoRestorePoint` | `-nrp` | Skip the restore point |
@@ -151,23 +152,32 @@ Run the scripts from an elevated PowerShell. Each one supports `-WhatIf` and
 <details>
 <summary>What each category cleans</summary>
 
-- **Browsers**: Chrome, Edge, Firefox, Opera, Yandex, Brave, Vivaldi, all profiles.
-- **DevTools**: npm, pnpm, Yarn, pip, uv, poetry, NuGet, Gradle, Maven, Go, cargo, Pub,
-  winget, Chocolatey, Scoop, conda, VS Code, JetBrains, Visual Studio, Docker and WSL logs.
-  ML model and browser-automation caches (Hugging Face, torch, Playwright) are off by default.
+- **Browsers**: Chrome, Edge, Firefox, Opera, Yandex, Brave, Vivaldi, all profiles,
+  including media caches, shared dictionaries and service-worker script caches.
+- **DevTools**: npm, pnpm (including optional full store reset), Yarn (including Berry), pip, uv,
+  poetry, NuGet, Gradle, Maven, Go, cargo, Rust temp, Pub, winget, Chocolatey, Scoop, conda,
+  VS Code and forks (Cursor, Windsurf, Insiders, VSCodium), JetBrains, Visual Studio, Docker
+  (including optional deeper image prune) and WSL logs. ML model and browser-automation caches
+  (Hugging Face, torch, Playwright) are off by default.
 - **Apps**: UWP caches, Teams, Discord, Slack, Spotify, Telegram, WhatsApp, Zoom, other
-  Electron apps, Office and OneDrive caches, Adobe media cache, GPU vendor apps.
+  Electron/Chromium apps (including local app caches), Electron updater installers, Logitech
+  G HUB update cache, Office and OneDrive caches, Adobe media cache, GPU vendor apps.
 - **Games**: Steam, Epic, Battle.net, GOG, EA, Ubisoft, Riot and Xbox launcher caches and
-  logs; Unreal, Unity and Godot caches; per-game shader caches on every disk.
-- **System**: user and Windows temp, service-account temp, thumbnail and icon caches,
+  logs; interrupted Steam downloads and temp files; Unreal, Unity and Godot caches; per-game
+  shader caches on every disk.
+- **System**: user and Windows temp, ProgramData temp, service-account temp, thumbnail and icon caches,
   D3D and GPU shader caches, Delivery Optimization, setup and servicing logs, Defender scan
   cache, DNS flush. Superseded driver packages (Dangerous) skip boot-critical drivers.
-- **Disks**: `Temp`, `tmp` and CHKDSK `FOUND.*` on every local disk.
+- **Disks**: `Temp`, `tmp` and CHKDSK `FOUND.*` on every selected local disk.
 - **Logs**: Windows Error Reporting, crash and memory dumps, IIS logs older than 14 days,
-  recycle bins, event logs (Dangerous).
-- **Updates**: Windows Update download cache, SoftwareDistribution reset, patch cache and
-  `Windows.old` (Dangerous).
+  System32 log files, recycle bins, event logs (Dangerous).
+- **Updates**: Windows Update download cache, SoftwareDistribution reset, patch cache,
+  `Windows.old` and Windows ESD installation files (Dangerous).
 - **Optimization**: DISM analyze and component cleanup, SFC.
+
+`-Drives C` limits *every* file cleanup to C:, not just the drive-level tasks. Action-based
+tasks that touch the Windows drive or user profiles are skipped when that drive is not
+selected.
 
 </details>
 
@@ -255,7 +265,7 @@ Both write JSON reports to `%ProgramData%\WinSenior\reports`. All engines use on
 
 ```json
 {
-  "Tool": "WinSenior", "Version": "6.5.1", "Engine": "Cleanup",
+  "Tool": "WinSenior", "Version": "6.6.0", "Engine": "Cleanup",
   "Host": "PC01", "Timestamp": "2026-11-05T03:00:11", "Mode": "Live",
   "RestorePoint": true, "DurationSec": 42.3,
   "Summary": { "TotalFreed": "1.20 GB", "TotalFiles": 8123, "TotalErrors": 2 },

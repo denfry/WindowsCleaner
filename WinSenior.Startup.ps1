@@ -30,7 +30,7 @@
 
 .NOTES
     Author : denfry  (https://github.com/denfry/WindowsCleaner)
-    Version : 6.5.1
+    Version : 6.6.0
 #>
 
 # =====================================================================

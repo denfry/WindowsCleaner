@@ -15,7 +15,7 @@
 
 .NOTES
     Author : denfry  (https://github.com/denfry/WindowsCleaner)
-    Version : 6.5.1
+    Version : 6.6.0
     Requires: PowerShell 5.1+ (Windows). Administrator rights for most tasks.
 
 .EXAMPLE
@@ -59,8 +59,8 @@ param(
     [Alias('cu')]
     [switch]$CurrentUserOnly,
 
-    # Local fixed drives to include for drive-level cleanup (default = all local disks).
-    # e.g. -Drives C,D   Accepts 'C', 'C:', or 'C:\'.
+    # Local fixed drives to include (default = all local disks). Limits every expanded
+    # cleanup path, not only <DRIVE> tokens. e.g. -Drives C,D   Accepts 'C', 'C:', or 'C:\'.
     [string[]]$Drives,
 
     # Preview alias for -WhatIf
@@ -298,6 +298,44 @@ function Get-LocalDrives {
     $all
 }
 
+function Get-CleanupDriveLetter {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    try {
+        $root = [IO.Path]::GetPathRoot([Environment]::ExpandEnvironmentVariables($Path))
+        if ($root -match '^([A-Za-z]):') { return $Matches[1].ToUpperInvariant() }
+    } catch { Write-Verbose "drive letter: $($_.Exception.Message)" }
+    ''
+}
+
+# -Drives limits every expanded path (not only <DRIVE> tokens) to the selected local
+# fixed disks, so "clean only D:" really leaves C: untouched.
+function Select-CleanupDrivePath {
+    param([string[]]$Path)
+    $paths = @($Path | Where-Object { $_ })
+    if (-not $Drives) { return $paths }
+    $allowed = @(Get-LocalDrives | ForEach-Object { $_.Substring(0, 1).ToUpperInvariant() })
+    @($paths | Where-Object { $allowed -contains (Get-CleanupDriveLetter $_) })
+}
+
+# Action-based tasks have no paths to filter. System = only when the Windows drive is
+# selected, Profiles = when any selected drive holds a user profile, Any = no disk scope.
+function Test-CleanupDriveScope {
+    param([string]$Scope = 'System')
+    if (-not $Drives) { return $true }
+    if ($Scope -eq 'Any') { return $true }
+    $allowed = @(Get-LocalDrives | ForEach-Object { $_.Substring(0, 1).ToUpperInvariant() })
+    if (-not $allowed.Count) { return $false }
+    if ($Scope -eq 'Profiles') {
+        foreach ($d in @(Get-UserProfiles | ForEach-Object { Get-CleanupDriveLetter $_.FullName })) {
+            if ($d -and ($allowed -contains $d)) { return $true }
+        }
+        return $false
+    }
+    $sysDrive = Get-CleanupDriveLetter ($env:SystemDrive + '\')
+    return [bool]($sysDrive -and ($allowed -contains $sysDrive))
+}
+
 # Tokens: <USER> every profile, <DRIVE> every local disk ('C:\'), <STEAM> Steam
 # install roots, <STEAMLIB> every Steam library, <SID> the Recycle Bin owner
 # folder pattern (current user's SID under -CurrentUserOnly, else all users).
@@ -324,7 +362,7 @@ function Expand-TaskPath {
         }
         foreach ($c in $cands) { $out.Add($c) }
     }
-    $out
+    Select-CleanupDrivePath -Path $out.ToArray()
 }
 
 function Test-UpdateRebootPending {
@@ -782,13 +820,15 @@ function New-CleanupTask {
         [string]$Id, [string]$Name, [string]$Category, [string]$Risk,
         [bool]$DefaultOn = $true, [int]$AgeDays = 0,
         [string[]]$Paths, [scriptblock]$Action, [string[]]$StopServices,
-        [string[]]$Processes, [string[]]$Exclude, [scriptblock]$SkipIf
+        [string[]]$Processes, [string[]]$Exclude, [scriptblock]$SkipIf,
+        [ValidateSet('System', 'Profiles', 'Any')][string]$DriveScope = 'System'
     )
     [pscustomobject]@{
         Id = $Id; Name = $Name; Category = $Category; Risk = $Risk
         DefaultOn = $DefaultOn; AgeDays = $AgeDays
         Paths = $Paths; Action = $Action; StopServices = $StopServices
         Processes = $Processes; Exclude = $Exclude; SkipIf = $SkipIf
+        DriveScope = $DriveScope
     }
 }
 
@@ -804,6 +844,9 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Google\Chrome\User Data\*\DawnGraphiteCache\*',
             '<USER>\AppData\Local\Google\Chrome\User Data\*\DawnWebGPUCache\*',
             '<USER>\AppData\Local\Google\Chrome\User Data\*\Service Worker\CacheStorage\*',
+            '<USER>\AppData\Local\Google\Chrome\User Data\*\Service Worker\ScriptCache\*',
+            '<USER>\AppData\Local\Google\Chrome\User Data\*\Media Cache\*',
+            '<USER>\AppData\Local\Google\Chrome\User Data\*\Shared Dictionary\cache\*',
             '<USER>\AppData\Local\Google\Chrome\User Data\GrShaderCache\*',
             '<USER>\AppData\Local\Google\Chrome\User Data\ShaderCache\*',
             '<USER>\AppData\Local\Google\Chrome\User Data\GraphiteDawnCache\*',
@@ -816,6 +859,9 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Microsoft\Edge\User Data\*\DawnGraphiteCache\*',
             '<USER>\AppData\Local\Microsoft\Edge\User Data\*\DawnWebGPUCache\*',
             '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Service Worker\CacheStorage\*',
+            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Service Worker\ScriptCache\*',
+            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Media Cache\*',
+            '<USER>\AppData\Local\Microsoft\Edge\User Data\*\Shared Dictionary\cache\*',
             '<USER>\AppData\Local\Microsoft\Edge\User Data\GrShaderCache\*',
             '<USER>\AppData\Local\Microsoft\Edge\User Data\ShaderCache\*',
             '<USER>\AppData\Local\Microsoft\Edge\User Data\GraphiteDawnCache\*',
@@ -831,20 +877,33 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Roaming\Opera Software\Opera Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera Stable\GPUCache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera Stable\Code Cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera Stable\Media Cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera Stable\Shared Dictionary\cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera Stable\Service Worker\ScriptCache\*',
             '<USER>\AppData\Local\Opera Software\Opera Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Cache\*',
             '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\GPUCache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Code Cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Media Cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Shared Dictionary\cache\*',
+            '<USER>\AppData\Roaming\Opera Software\Opera GX Stable\Service Worker\ScriptCache\*',
             '<USER>\AppData\Local\Opera Software\Opera GX Stable\Cache\*')
         New-CleanupTask yandex 'Yandex cache' Browsers Safe -Processes browser -Paths @(
             '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Cache\*',
             '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Code Cache\*',
             '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\GPUCache\*',
+            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Media Cache\*',
+            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Shared Dictionary\cache\*',
+            '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\*\Service Worker\ScriptCache\*',
             '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\GrShaderCache\*',
             '<USER>\AppData\Local\Yandex\YandexBrowser\User Data\ShaderCache\*')
         New-CleanupTask brave 'Brave cache' Browsers Safe -Processes brave -Paths @(
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Cache\*',
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Code Cache\*',
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\GPUCache\*',
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Media Cache\*',
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Shared Dictionary\cache\*',
+            '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\*\Service Worker\ScriptCache\*',
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\GrShaderCache\*',
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\ShaderCache\*',
             '<USER>\AppData\Local\BraveSoftware\Brave-Browser\User Data\component_crx_cache\*')
@@ -852,6 +911,9 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Vivaldi\User Data\*\Cache\*',
             '<USER>\AppData\Local\Vivaldi\User Data\*\Code Cache\*',
             '<USER>\AppData\Local\Vivaldi\User Data\*\GPUCache\*',
+            '<USER>\AppData\Local\Vivaldi\User Data\*\Media Cache\*',
+            '<USER>\AppData\Local\Vivaldi\User Data\*\Shared Dictionary\cache\*',
+            '<USER>\AppData\Local\Vivaldi\User Data\*\Service Worker\ScriptCache\*',
             '<USER>\AppData\Local\Vivaldi\User Data\GrShaderCache\*',
             '<USER>\AppData\Local\Vivaldi\User Data\ShaderCache\*')
         # Chrome's on-device Gemini Nano model (~4 GB). Chrome downloads it again unless
@@ -865,27 +927,67 @@ function Get-CleanupTaskRegistry {
         New-CleanupTask nuget 'NuGet http cache' DevTools Safe -Paths @(
             '<USER>\AppData\Local\NuGet\v3-cache\*',
             '<USER>\AppData\Local\NuGet\plugins-cache\*')
-        New-CleanupTask yarn 'Yarn cache' DevTools Safe -Paths @('<USER>\AppData\Local\Yarn\Cache\*')
+        New-CleanupTask yarn 'Yarn cache' DevTools Safe -Paths @(
+            '<USER>\AppData\Local\Yarn\Cache\*',
+            '<USER>\AppData\Local\Yarn\Berry\cache\*')
         New-CleanupTask gradle 'Gradle cache' DevTools Safe -Paths @('<USER>\.gradle\caches\*')
         New-CleanupTask vscode 'VS Code cache' DevTools Safe -Paths @(
             '<USER>\AppData\Roaming\Code\Cache\*',
             '<USER>\AppData\Roaming\Code\CachedData\*',
             '<USER>\AppData\Roaming\Code\Code Cache\*',
-            '<USER>\AppData\Roaming\Code\GPUCache\*')
+            '<USER>\AppData\Roaming\Code\GPUCache\*',
+            '<USER>\AppData\Roaming\Code\DawnCache\*',
+            '<USER>\AppData\Roaming\Code\DawnGraphiteCache\*',
+            '<USER>\AppData\Roaming\Code\logs\*',
+            '<USER>\AppData\Roaming\Code\CachedExtensionVSIXs\*')
+        # VS Code forks keep the same Electron cache layout under their own app folder.
+        New-CleanupTask vscode-forks 'VS Code forks caches (Cursor / Windsurf / Insiders / VSCodium)' DevTools Safe -Paths @(
+            '<USER>\AppData\Roaming\Cursor\Cache\*',
+            '<USER>\AppData\Roaming\Cursor\CachedData\*',
+            '<USER>\AppData\Roaming\Cursor\Code Cache\*',
+            '<USER>\AppData\Roaming\Cursor\GPUCache\*',
+            '<USER>\AppData\Roaming\Cursor\logs\*',
+            '<USER>\AppData\Roaming\Cursor\CachedExtensionVSIXs\*',
+            '<USER>\AppData\Roaming\Windsurf\Cache\*',
+            '<USER>\AppData\Roaming\Windsurf\CachedData\*',
+            '<USER>\AppData\Roaming\Windsurf\Code Cache\*',
+            '<USER>\AppData\Roaming\Windsurf\GPUCache\*',
+            '<USER>\AppData\Roaming\Windsurf\logs\*',
+            '<USER>\AppData\Roaming\Windsurf\CachedExtensionVSIXs\*',
+            '<USER>\AppData\Roaming\Code - Insiders\Cache\*',
+            '<USER>\AppData\Roaming\Code - Insiders\CachedData\*',
+            '<USER>\AppData\Roaming\Code - Insiders\Code Cache\*',
+            '<USER>\AppData\Roaming\Code - Insiders\GPUCache\*',
+            '<USER>\AppData\Roaming\Code - Insiders\logs\*',
+            '<USER>\AppData\Roaming\Code - Insiders\CachedExtensionVSIXs\*',
+            '<USER>\AppData\Roaming\VSCodium\Cache\*',
+            '<USER>\AppData\Roaming\VSCodium\CachedData\*',
+            '<USER>\AppData\Roaming\VSCodium\Code Cache\*',
+            '<USER>\AppData\Roaming\VSCodium\GPUCache\*',
+            '<USER>\AppData\Roaming\VSCodium\logs\*')
         New-CleanupTask jetbrains 'JetBrains IDE caches, logs & temp' DevTools Safe -Paths @(
             '<USER>\AppData\Local\JetBrains\*\caches\*',
             '<USER>\AppData\Local\JetBrains\*\log\*',
             '<USER>\AppData\Local\JetBrains\*\tmp\*')
         New-CleanupTask nuitka 'Nuitka build cache' DevTools Safe -Paths @(
             '<USER>\AppData\Local\Nuitka\*')
-        New-CleanupTask docker 'Docker dangling images & build cache' DevTools Safe -Action {
+        New-CleanupTask docker 'Docker dangling images & build cache' DevTools Safe -DriveScope Profiles -Action {
             if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
                 Write-CleanupLog 'Docker not installed - skipped' 'Debug'; return $null
             }
             Invoke-NativeStep 'docker system prune -f' { & docker system prune -f *>$null } | Out-Null
             $null
         }
-        New-CleanupTask pnpm 'pnpm store (prune unreferenced)' DevTools Safe -Action {
+        # Deeper Docker cleanup: every unused image (not just dangling) is re-downloaded
+        # on next use. Volumes are never touched.
+        New-CleanupTask docker-all 'Docker unused images, containers & build cache (all unused images)' DevTools Aggressive -DefaultOn $false -DriveScope Profiles -Action {
+            if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+                Write-CleanupLog 'Docker not installed - skipped' 'Debug'; return $null
+            }
+            Invoke-NativeStep 'docker system prune -a -f' { & docker system prune -a -f *>$null } | Out-Null
+            $null
+        }
+        New-CleanupTask pnpm 'pnpm store (prune unreferenced)' DevTools Safe -DriveScope Profiles -Action {
             if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
                 Write-CleanupLog 'pnpm not installed - skipped' 'Debug'; return $null
             }
@@ -894,12 +996,19 @@ function Get-CleanupTaskRegistry {
             Invoke-NativeStep 'pnpm store prune' { & pnpm store prune *>$null } | Out-Null
             $null
         }
+        # Full pnpm store reset: existing node_modules keep their hard-linked files, future
+        # installs just re-download packages. Frees the whole store, not only unreferenced data.
+        New-CleanupTask pnpm-store 'pnpm store (full reset, re-downloaded on next install)' DevTools Aggressive -DefaultOn $false -Paths @(
+            '<USER>\AppData\Local\pnpm\store\*',
+            '<USER>\AppData\Local\pnpm-store\*',
+            '<USER>\AppData\Local\pnpm-cache\*')
         New-CleanupTask pkgmgr 'Package-manager & build caches (winget/choco/scoop/conda/cargo/go/pub)' DevTools Safe -Paths @(
             '<USER>\AppData\Local\Microsoft\WinGet\Cache\*',
             '%ProgramData%\chocolatey\cache\*',
             '<USER>\scoop\cache\*',
             '<USER>\.conda\pkgs\*',
             '<USER>\.cargo\registry\cache\*',
+            '<USER>\.rustup\tmp\*',
             '<USER>\go\pkg\mod\cache\download\*',
             '<USER>\AppData\Local\go-build\*',
             '<USER>\AppData\Local\Pub\Cache\*')
@@ -969,6 +1078,9 @@ function Get-CleanupTaskRegistry {
         New-CleanupTask teams 'Microsoft Teams cache' Apps Safe -Paths @(
             '<USER>\AppData\Roaming\Microsoft\Teams\Cache\*',
             '<USER>\AppData\Roaming\Microsoft\Teams\GPUCache\*',
+            '<USER>\AppData\Roaming\Microsoft\Teams\Code Cache\*',
+            '<USER>\AppData\Roaming\Microsoft\Teams\DawnCache\*',
+            '<USER>\AppData\Roaming\Microsoft\Teams\logs\*',
             '<USER>\AppData\Roaming\Microsoft\Teams\Service Worker\CacheStorage\*')
         # New Teams (MSTeams package): Microsoft's documented cache reset empties the whole
         # LocalCache\Microsoft\MSTeams folder. Only safe while Teams is closed.
@@ -989,10 +1101,19 @@ function Get-CleanupTaskRegistry {
         New-CleanupTask discord 'Discord cache' Apps Safe -Paths @(
             '<USER>\AppData\Roaming\discord\Cache\*',
             '<USER>\AppData\Roaming\discord\Code Cache\*',
-            '<USER>\AppData\Roaming\discord\GPUCache\*')
+            '<USER>\AppData\Roaming\discord\GPUCache\*',
+            '<USER>\AppData\Roaming\discord\DawnCache\*',
+            '<USER>\AppData\Roaming\discord\DawnGraphiteCache\*',
+            '<USER>\AppData\Roaming\discord\logs\*',
+            '<USER>\AppData\Roaming\discord\Service Worker\CacheStorage\*')
         New-CleanupTask slack 'Slack cache' Apps Safe -Paths @(
             '<USER>\AppData\Roaming\Slack\Cache\*',
-            '<USER>\AppData\Roaming\Slack\Service Worker\CacheStorage\*')
+            '<USER>\AppData\Roaming\Slack\Code Cache\*',
+            '<USER>\AppData\Roaming\Slack\GPUCache\*',
+            '<USER>\AppData\Roaming\Slack\DawnCache\*',
+            '<USER>\AppData\Roaming\Slack\logs\*',
+            '<USER>\AppData\Roaming\Slack\Service Worker\CacheStorage\*',
+            '<USER>\AppData\Roaming\Slack\Service Worker\ScriptCache\*')
         New-CleanupTask spotify 'Spotify cache' Apps Safe -Paths @(
             '<USER>\AppData\Local\Spotify\Storage\*',
             '<USER>\AppData\Local\Spotify\Data\*')
@@ -1023,7 +1144,10 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Packages\5319275A.WhatsAppDesktop_*\LocalCache\*',
             '<USER>\AppData\Roaming\WhatsApp\Cache\*',
             '<USER>\AppData\Roaming\WhatsApp\Code Cache\*',
-            '<USER>\AppData\Roaming\WhatsApp\GPUCache\*')
+            '<USER>\AppData\Roaming\WhatsApp\GPUCache\*',
+            '<USER>\AppData\Local\WhatsApp\Cache\*',
+            '<USER>\AppData\Local\WhatsApp\Code Cache\*',
+            '<USER>\AppData\Local\WhatsApp\GPUCache\*')
         New-CleanupTask messengers 'Zoom / Skype / Signal / Viber caches & logs' Apps Safe -Paths @(
             '<USER>\AppData\Roaming\Zoom\logs\*',
             '<USER>\AppData\Roaming\Zoom\data\Cache\*',
@@ -1042,8 +1166,20 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Roaming\*\DawnGraphiteCache\*',
             '<USER>\AppData\Roaming\*\DawnWebGPUCache\*',
             '<USER>\AppData\Roaming\*\Service Worker\CacheStorage\*',
+            '<USER>\AppData\Local\*\Cache\*',
+            '<USER>\AppData\Local\*\Code Cache\*',
             '<USER>\AppData\Local\*\GPUCache\*',
-            '<USER>\AppData\Local\*\DawnCache\*')
+            '<USER>\AppData\Local\*\DawnCache\*',
+            '<USER>\AppData\Local\*\DawnGraphiteCache\*',
+            '<USER>\AppData\Local\*\DawnWebGPUCache\*')
+        # Electron's auto-updater keeps a copy of every downloaded installer next to the
+        # pending update. Once installed the copy is dead weight and is re-downloaded.
+        New-CleanupTask updater-caches 'Electron app updater downloads (pending update installers)' Apps Safe -Paths @(
+            '<USER>\AppData\Local\*-updater\pending\*',
+            '<USER>\AppData\Local\*-updater\*.exe',
+            '<USER>\AppData\Local\*-updater\*.msi',
+            '<USER>\AppData\Local\*-updater\*.nupkg',
+            '<USER>\AppData\Local\*-updater\current.blockmap')
         New-CleanupTask media-players 'Media player caches (VLC / iTunes / Windows Media Player / Plex)' Apps Safe -Paths @(
             '<USER>\AppData\Roaming\vlc\art\*',
             '<USER>\AppData\Local\Microsoft\Media Player\Art Cache\*',
@@ -1073,11 +1209,15 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\AMD\GLCache\*',
             '<USER>\AppData\Local\AMD\VkCache\*',
             '<USER>\AppData\Local\Intel\ShaderCache\*')
+        New-CleanupTask lghub 'Logitech G HUB update cache' Apps Safe -Paths @(
+            '%ProgramData%\LGHUB\cache\*',
+            '<USER>\AppData\Local\LGHUB\cache\*')
 
         # ---------------- Games (launcher caches, Safe) ----------------
         New-CleanupTask game-caches 'Game launcher caches (Steam/Epic/Battle.net/GOG)' Games Safe -Paths @(
             '<STEAM>\appcache\httpcache\*',
             '<STEAM>\config\htmlcache\*',
+            '<STEAM>\userdata\*\config\htmlcache\*',
             '<USER>\AppData\Local\Steam\htmlcache\*',
             '<USER>\AppData\Local\EpicGamesLauncher\Saved\webcache\*',
             '<USER>\AppData\Local\EpicGamesLauncher\Saved\webcache_*\*',
@@ -1095,6 +1235,8 @@ function Get-CleanupTaskRegistry {
             '<USER>\AppData\Local\Ubisoft Game Launcher\cache\*',
             '<USER>\AppData\Local\Riot Games\Riot Client\Logs\*',
             '%ProgramData%\Riot Games\Logs\*',
+            '<USER>\AppData\Local\GOG.com\Galaxy\logs\*',
+            '<USER>\AppData\Local\Battle.net\Logs\*',
             '<USER>\AppData\Local\Packages\Microsoft.GamingApp_*\LocalCache\*',
             '<USER>\AppData\Local\Packages\Microsoft.XboxGamingOverlay_*\TempState\*')
         New-CleanupTask game-engines 'Game engine caches (Unreal DDC / Unity / Godot)' Games Moderate -Paths @(
@@ -1112,6 +1254,12 @@ function Get-CleanupTaskRegistry {
             '<DRIVE>Games\Steam\steamapps\shadercache\*',
             '<DRIVE>Steam\steamapps\shadercache\*',
             '<USER>\AppData\LocalLow\*\*\ShaderCache\*')
+        # Interrupted or pending Steam downloads stay in steamapps\downloading / temp.
+        New-CleanupTask steam-temp 'Steam incomplete downloads & temp files' Games Moderate -Processes steam -Paths @(
+            '<STEAM>\steamapps\downloading\*',
+            '<STEAM>\steamapps\temp\*',
+            '<STEAMLIB>\steamapps\downloading\*',
+            '<STEAMLIB>\steamapps\temp\*')
 
         # ---------------- System (Safe / Moderate / Aggressive) ----------------
         New-CleanupTask temp-user 'User temp files' System Safe -Paths @(
@@ -1206,9 +1354,10 @@ function Get-CleanupTaskRegistry {
             '%WINDIR%\PFRO.log')
         # Defender's own folders are deliberately NOT here: tamper protection blocks the
         # deletes (and can raise tamper alerts), and wiping scan caches forces rescans.
-        New-CleanupTask win-misc 'Windows misc caches (Offline Web Pages, Search temp, PerfLogs)' System Safe -Paths @(
+        New-CleanupTask win-misc 'Windows misc caches (Offline Web Pages, Search temp, PerfLogs, device metadata)' System Safe -Paths @(
             '%WINDIR%\Offline Web Pages\*',
             '%ProgramData%\Microsoft\Windows\Caches\*',
+            '%ProgramData%\Microsoft\Windows\DeviceMetadataCache\*',
             '%ProgramData%\Microsoft\Search\Data\Temp\*',
             '%SystemDrive%\PerfLogs\*')
         # Resets the whole BITS queue (cancels every job: Windows Update, Defender, Intune),
@@ -1222,7 +1371,7 @@ function Get-CleanupTaskRegistry {
             '%ProgramData%\Microsoft\Network\Downloader\edb*.log',
             '%ProgramData%\Microsoft\Network\Downloader\edb*.jrs',
             '%ProgramData%\Microsoft\Network\Downloader\edb.chk')
-        New-CleanupTask dns-flush 'Flush DNS resolver, ARP & NetBIOS caches' System Safe -Action {
+        New-CleanupTask dns-flush 'Flush DNS resolver, ARP & NetBIOS caches' System Safe -DriveScope Any -Action {
             Invoke-NativeStep 'ipconfig /flushdns' { & ipconfig.exe /flushdns *>$null } | Out-Null
             Invoke-NativeStep 'arp -d *'           { & arp.exe -d * *>$null } | Out-Null
             Invoke-NativeStep 'nbtstat -R'         { & nbtstat.exe -R *>$null } | Out-Null
@@ -1240,7 +1389,7 @@ function Get-CleanupTaskRegistry {
         }
         # Opt-in: emptying every working set makes apps page back in (stutter) and the
         # standby list is Windows' file cache - it refills on its own.
-        New-CleanupTask memory-standby 'Purge standby memory list & trim working sets (frees RAM, not disk)' System Safe -DefaultOn $false -Action {
+        New-CleanupTask memory-standby 'Purge standby memory list & trim working sets (frees RAM, not disk)' System Safe -DefaultOn $false -DriveScope Any -Action {
             # Same documented NtSetSystemInformation(SystemMemoryListInformation) call RAMMap uses.
             if (Test-WhatIfMode) { Write-CleanupLog '[WhatIf] would purge standby memory list' 'WhatIf'; return $null }
             # TOKEN_PRIVILEGES is { DWORD Count; LUID Luid; DWORD Attributes } with 4-byte packing:
@@ -1387,7 +1536,13 @@ public static bool Enable(string name) {
         New-CleanupTask wer 'Windows Error Reporting' Logs Safe -Paths @(
             '%ProgramData%\Microsoft\Windows\WER\ReportQueue\*',
             '%ProgramData%\Microsoft\Windows\WER\ReportArchive\*',
+            '%ProgramData%\Microsoft\Windows\WER\Temp\*',
             '<USER>\AppData\Local\Microsoft\Windows\WER\*')
+        New-CleanupTask system-logs 'Windows system log files (System32\LogFiles, SQM)' Logs Safe -Paths @(
+            '%WINDIR%\System32\LogFiles\*.log',
+            '%WINDIR%\System32\LogFiles\SQM\*')
+        New-CleanupTask programdata-temp 'ProgramData temp files (>7 days)' Logs Moderate -AgeDays 7 -Paths @(
+            '%ProgramData%\Temp\*')
         New-CleanupTask extra-logs 'Setup & device-install logs' Logs Safe -Paths @(
             '%WINDIR%\Panther\*',
             '%WINDIR%\inf\setupapi.dev*.log',
@@ -1398,6 +1553,7 @@ public static bool Enable(string name) {
         New-CleanupTask diag-telemetry 'Diagnostics & telemetry caches (Diagnosis, ETL traces, SleepStudy, WDI)' Logs Moderate -StopServices @('DiagTrack') -Paths @(
             '%ProgramData%\Microsoft\Diagnosis\ETLLogs\*',
             '%ProgramData%\Microsoft\Diagnosis\DownloadedSettings\*',
+            '%ProgramData%\Microsoft\Diagnosis\Snapshots\*',
             '%ProgramData%\Microsoft\Diagnosis\*.rbs',
             '%WINDIR%\System32\LogFiles\WMI\*.etl',
             '%WINDIR%\System32\LogFiles\WMI\RtBackup\*',
@@ -1407,6 +1563,7 @@ public static bool Enable(string name) {
             '<USER>\AppData\Local\Microsoft\Windows\PowerShell\CommandAnalysis\*')
         New-CleanupTask app-logs 'Third-party app logs (Adobe, Autodesk, Corsair, Logitech, Razer, Intel, PowerToys, Terminal)' Logs Safe -Paths @(
             '%ProgramData%\Adobe\*\Logs\*',
+            '%ProgramData%\Blackmagic Design\DaVinci Resolve\Support\logs\*',
             '<USER>\AppData\Local\Adobe\*\Logs\*',
             '<USER>\AppData\Roaming\Adobe\*\Logs\*',
             '%ProgramData%\Autodesk\*\Logs\*',
@@ -1434,8 +1591,8 @@ public static bool Enable(string name) {
             '<USER>\AppData\Local\Microsoft\EdgeUpdate\Install\*',
             '%ProgramFiles(x86)%\Google\Update\Download\*',
             '%ProgramFiles(x86)%\Microsoft\EdgeUpdate\Download\*')
-        New-CleanupTask empty-dirs 'Remove empty folders left behind in temp locations' Logs Safe -Action {
-            $roots = Expand-TaskPath @('<USER>\AppData\Local\Temp', '%WINDIR%\Temp')
+        New-CleanupTask empty-dirs 'Remove empty folders left behind in temp locations' Logs Safe -DriveScope Any -Action {
+            $roots = Expand-TaskPath @('<USER>\AppData\Local\Temp', '%WINDIR%\Temp', '%ProgramData%\Temp')
             $n = 0
             foreach ($r in $roots) {
                 if (-not (Test-Path -LiteralPath $r)) { continue }
@@ -1457,7 +1614,8 @@ public static bool Enable(string name) {
             '<USER>\AppData\Local\CrashDumps\*')
         New-CleanupTask iislogs 'Old IIS logs (>14 days)' Logs Moderate -DefaultOn $true -AgeDays 14 -Paths @(
             '%WINDIR%\System32\LogFiles\W3SVC*\*.log',
-            '%WINDIR%\System32\LogFiles\HTTPERR\*.log')
+            '%WINDIR%\System32\LogFiles\HTTPERR\*.log',
+            '%SystemDrive%\inetpub\logs\LogFiles\*')
         # Every user's bin on every disk, with real byte accounting. (Clear-RecycleBin only
         # empties the CALLER's bin - nothing at all when the weekly task runs as SYSTEM.)
         New-CleanupTask recyclebin 'Recycle Bin (all users, all disks)' Logs Moderate -Exclude @('desktop.ini') -Paths @(
@@ -1523,6 +1681,10 @@ public static bool Enable(string name) {
             '%SystemDrive%\$GetCurrent\*',
             '%SystemDrive%\Windows10Upgrade\*',
             '%SystemDrive%\$SysReset\*')
+        # ESD is the compressed factory-reset image used by "Reset this PC"; deleting it
+        # frees several GB but removes that local recovery source.
+        New-CleanupTask esd-files 'Windows ESD installation files (breaks push-button reset)' Updates Dangerous -DefaultOn $false -Paths @(
+            '%SystemDrive%\ESD\*')
         New-CleanupTask hiberfil 'Disable hibernation & delete hiberfil.sys (also disables Fast Startup)' Updates Dangerous -DefaultOn $false -Action {
             $f = "$env:SystemDrive\hiberfil.sys"
             if (-not (Test-Path -LiteralPath $f)) { Write-CleanupLog '  hibernation already off' 'Debug'; return $null }
@@ -1568,7 +1730,7 @@ public static bool Enable(string name) {
         }
         # WSL2 / Docker virtual disks only grow; diskpart "compact vdisk" returns the
         # space the Linux side already freed. Needs every distro stopped.
-        New-CleanupTask vhdx-compact 'Compact WSL2 / Docker virtual disks (stops running distros)' Disks Aggressive -DefaultOn $false -Action {
+        New-CleanupTask vhdx-compact 'Compact WSL2 / Docker virtual disks (stops running distros)' Disks Aggressive -DefaultOn $false -DriveScope Profiles -Action {
             Invoke-VhdxCompact
         }
         New-CleanupTask shadow-old 'Delete all but the newest restore point / shadow copy (vssadmin)' Updates Dangerous -DefaultOn $false -Action {
@@ -1686,10 +1848,21 @@ function Invoke-CleanupTask {
     param([object]$Task)
     Write-CleanupLog "$($Task.Name)  [$($Task.Category)/$($Task.Risk)]" 'Step'
 
+    $paths = $null
     $skip = $null
     if ($Task.SkipIf) { $skip = & $Task.SkipIf }
     if ($skip) { Write-CleanupLog "  skipped: $skip" 'Warning' }
     elseif (Test-TaskBlocked -Task $Task) { $skip = 'app running' }
+    if (-not $skip) {
+        if ($Task.Action) {
+            if (-not (Test-CleanupDriveScope ([string]$Task.DriveScope))) { $skip = 'drive not selected' }
+        }
+        else {
+            $paths = @(Expand-TaskPath $Task.Paths)
+            if ($Drives -and -not $paths.Count) { $skip = 'drive not selected' }
+        }
+        if ($skip) { Write-CleanupLog "  skipped: $skip" 'Warning' }
+    }
     if ($skip) {
         $script:Stats.Add([pscustomobject]@{
             Task = $Task.Id; Name = $Task.Name; Category = $Task.Category; Risk = $Task.Risk
@@ -1703,7 +1876,6 @@ function Invoke-CleanupTask {
         $result = & $Task.Action
     }
     else {
-        $paths  = Expand-TaskPath $Task.Paths
         $effAge = [Math]::Max($MaxAgeDays, $Task.AgeDays)
         $excl   = $Task.Exclude
         if ($Task.StopServices) {
@@ -1811,7 +1983,7 @@ SELECTION
   -IncludeDangerous     Also run irreversible tier (event logs, patch cache, Windows.old, old drivers, DISM ResetBase)
   -Conservative         Cap at Safe + Moderate (skip Aggressive)
   -CurrentUserOnly,-cu  Clean only the current profile (default: all users)
-  -Drives <letters>     Local disks for drive-level cleanup, e.g. -Drives C,D (default: all local disks)
+  -Drives <letters>     Limit every file cleanup to these local disks, e.g. -Drives C,D (default: all local disks)
   -SkipOptimization,-so Skip the slow SFC/DISM category
   -MaxAgeDays <n>       Only delete files older than n days
   -DeferLocked, -dl     Schedule locked/in-use files for deletion at next reboot
@@ -1849,6 +2021,10 @@ function Start-WindowsCleanup {
     if (-not (Test-AdminPrivileges)) {
         Write-CleanupLog 'Administrator privileges are required. Re-run as Administrator.' 'Error'
         exit 2
+    }
+    if ($Drives -and -not @(Get-LocalDrives).Count) {
+        Write-CleanupLog ("No local fixed drive matches -Drives {0}." -f ($Drives -join ', ')) 'Error'
+        return
     }
 
     $registry  = Get-CleanupTaskRegistry

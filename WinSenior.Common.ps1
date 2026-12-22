@@ -14,7 +14,7 @@
 
 .NOTES
     Author : denfry  (https://github.com/denfry/WindowsCleaner)
-    Version : 6.5.1
+    Version : 6.6.0
 #>
 
 # When an engine's stdout is redirected (desktop app, scheduler, CI) emit UTF-8
@@ -165,7 +165,7 @@ function Set-WsRestoreThrottle {
 #   DurationSec; engine-specific counters go in Summary, the per-unit list
 #   in Items. No-op without -ReportPath.
 # =====================================================================
-function Get-WinSeniorVersion { '6.5.1' }
+function Get-WinSeniorVersion { '6.6.0' }
 
 # =====================================================================
 # DISK HISTORY  (feeds the "days until full" forecast in WinSenior.Insights.ps1)
