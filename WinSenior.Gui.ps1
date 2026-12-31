@@ -3026,7 +3026,7 @@ function Confirm-CleanRun {
     if ($age -gt 0) { $lines.Add(((T 'Only files older than {0} days.') -f $age)) }
     $drv = @(Get-CleanDriveArg)
     if ($drv.Count) { $lines.Add(((T 'Drive-level tasks limited to: {0}') -f $drv[1])) }
-    $blocking = @(Get-BlockingProcess ($eff | Where-Object { $_.Group -eq 'Browsers' }))
+    $blocking = @(Get-BlockingProcess @($eff | Where-Object { $_.Group -eq 'Browsers' }))
     if ($W.ChkCloseApps.IsChecked) {
         if ($blocking.Count) { $lines.Add(((T 'Running browsers WILL BE CLOSED first: {0} - save your work.') -f ($blocking -join ', '))) }
     } elseif ($blocking.Count) {
