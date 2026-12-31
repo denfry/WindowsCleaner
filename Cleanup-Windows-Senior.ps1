@@ -1710,7 +1710,7 @@ public static bool Enable(string name) {
             }
             $size = (Get-Item -LiteralPath $f -Force).Length
             $ram  = [int64](Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).TotalPhysicalMemory
-            $est  = [int64][Math]::Max(0, $size - 0.2 * $ram)
+            $est  = [int64][Math]::Max(0.0, $size - 0.2 * $ram)
             if (Test-WhatIfMode) {
                 Write-CleanupLog "[WhatIf] would run powercfg /h /type reduced (~$(Format-FileSize $est))" 'WhatIf'
                 return [pscustomobject]@{ Files = 1; Bytes = $est; Errors = 0 }
